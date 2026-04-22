@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monetrindo | Personal Finance Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- SheetJS for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Chart.js for Visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; }
+        .card-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
+        canvas { max-width: 100%; }
+        .sync-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen pb-10">
+
+    <!-- Navigation -->
+    <nav class="bg-white border-b sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center gap-2">
+                    <div class="p-2 bg-blue-600 rounded-lg">
+                        <i class="fas fa-chart-pie text-white text-xl"></i>
+                    </div>
+                    <span class="text-xl font-bold tracking-tight text-gray-900">Monet<span class="text-blue-600">rindo</span></span>
+                </div>
+                
+                <!-- Sync Status Only -->
+                <div class="flex items-center gap-3">
+                    <div id="sync-indicator" class="hidden items-center gap-1.5 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-full uppercase">
+                        <i class="fas fa-cloud"></i> <span>Auto-Synced</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="nav-tabs" class="flex space-x-4 text-sm font-medium mt-1">
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="px-3 py-3 tab-active transition-all">Dashboard</button>
+                <button onclick="switchTab('income')" id="tab-income" class="px-3 py-3 hover:text-blue-600 transition-all text-gray-500">Income</button>
+                <button onclick="switchTab('budget')" id="tab-budget" class="px-3 py-3 hover:text-blue-600 transition-all text-gray-500 text-nowrap">Budgeting</button>
+                <button onclick="switchTab('expense')" id="tab-expense" class="px-3 py-3 hover:text-blue-600 transition-all text-gray-500">Expenses</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Loader Overlay -->
+    <div id="app-loader" class="fixed inset-0 bg-white bg-opacity-95 z-[200] flex flex-col items-center justify-center space-y-4">
+        <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+        <div class="text-center">
+            <p class="text-gray-900 font-bold text-lg">Menyiapkan Workspace Anda</p>
+            <p class="text-gray-500 text-sm">Menghubungkan ke Cloud Storage...</p>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-6xl mx-auto p-4 md:p-6">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+            <div>
+                <h1 id="welcome-text" class="text-2xl font-bold text-gray-900">Halo!</h1>
+                <p class="text-sm text-gray-500">Pantau kesehatan finansial Anda secara real-time.</p>
+            </div>
+            <div class="flex gap-2 w-full md:w-auto">
+                <button onclick="exportToExcel()" class="flex-1 md:flex-none bg-white border border-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 transition text-sm font-medium flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fas fa-download text-blue-500"></i> Export Excel
+                </button>
+                <button onclick="openModal('modal-expense')" class="flex-1 md:flex-none bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition text-sm font-bold shadow-md shadow-blue-100 flex items-center justify-center gap-2">
+                    <i class="fas fa-plus"></i> Transaksi Baru
+                </button>
+            </div>
+        </div>
+        
+        <!-- DASHBOARD SECTION -->
+        <section id="sec-dashboard" class="space-y-8">
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white p-6 rounded-2xl card-shadow border border-gray-100">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="p-2 bg-green-50 rounded-lg text-green-600"><i class="fas fa-wallet"></i></div>
+                        <span class="text-[10px] font-bold text-green-600 bg-green-100 px-2 py-0.5 rounded-full uppercase">Pemasukan</span>
+                    </div>
+                    <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Total Income</h3>
+                    <div id="total-income-display" class="mt-1 text-2xl font-bold text-gray-900">$0.00</div>
+                </div>
+                <div class="bg-white p-6 rounded-2xl card-shadow border border-gray-100">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="p-2 bg-blue-50 rounded-lg text-blue-600"><i class="fas fa-bullseye"></i></div>
+                        <span class="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full uppercase">Anggaran</span>
+                    </div>
+                    <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Total Budgeted</h3>
+                    <div id="total-budget-display" class="mt-1 text-2xl font-bold text-gray-900">$0.00</div>
+                </div>
+                <div id="health-card" class="bg-white p-6 rounded-2xl card-shadow border border-gray-100">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="p-2 bg-gray-50 rounded-lg text-gray-600"><i class="fas fa-heartbeat"></i></div>
+                        <span class="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-full uppercase">Status</span>
+                    </div>
+                    <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Financial Health</h3>
+                    <div id="status-budget-income" class="mt-1 text-2xl font-bold text-gray-900">---</div>
+                </div>
+            </div>
+
+            <!-- Visuals -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-2xl card-shadow border border-gray-100">
+                    <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
+                        <i class="fas fa-chart-bar text-blue-500"></i> Income vs Budget
+                    </h3>
+                    <div class="h-64"><canvas id="chart-income-budget"></canvas></div>
+                </div>
+                <div class="bg-white p-6 rounded-2xl card-shadow border border-gray-100">
+                    <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
+                        <i class="fas fa-chart-pie text-purple-500"></i> Allocation
+                    </h3>
+                    <div class="h-64"><canvas id="chart-budget-pie"></canvas></div>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl card-shadow border border-gray-100">
+                <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
+                    <i class="fas fa-stream text-orange-500"></i> Budget vs Expenses Tracking
+                </h3>
+                <div class="h-80"><canvas id="chart-budget-expense"></canvas></div>
+            </div>
+
+            <!-- Analysis Table -->
+            <div class="bg-white rounded-2xl card-shadow overflow-hidden border border-gray-100">
+                <div class="p-6 border-b bg-gray-50/50">
+                    <h2 class="text-lg font-bold text-gray-900">Detailed Category Analysis</h2>
+                    <p class="text-sm text-gray-500">Breakdown penggunaan anggaran per kategori.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="text-[10px] font-bold text-gray-400 uppercase tracking-widest border-b">
+                                <th class="p-6">Category</th>
+                                <th class="p-6 text-right">Limit</th>
+                                <th class="p-6 text-right">Realized</th>
+                                <th class="p-6 text-right">Remaining</th>
+                                <th class="p-6 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="health-table-body" class="divide-y text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- INCOME SECTION -->
+        <section id="sec-income" class="hidden space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-2xl font-bold">Income Sources</h2>
+                <button onclick="openModal('modal-income')" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition font-medium text-sm">
+                    <i class="fas fa-plus mr-2"></i>Tambah Income
+                </button>
+            </div>
+            <div class="bg-white rounded-xl card-shadow border border-gray-100 overflow-hidden">
+                <table class="w-full text-left">
+                    <thead class="bg-gray-50 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                        <tr>
+                            <th class="p-4">Source</th>
+                            <th class="p-4">Currency</th>
+                            <th class="p-4 text-right">Amount</th>
+                            <th class="p-4 text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="income-table-body" class="divide-y"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- BUDGET SECTION -->
+        <section id="sec-budget" class="hidden space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-2xl font-bold">Budget Allocation</h2>
+                <button onclick="openModal('modal-budget')" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition font-medium text-sm">
+                    <i class="fas fa-plus mr-2"></i>Atur Budget
+                </button>
+            </div>
+            <div class="bg-white rounded-xl card-shadow border border-gray-100 overflow-hidden">
+                <table class="w-full text-left">
+                    <thead class="bg-gray-50 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                        <tr>
+                            <th class="p-4">Category Name</th>
+                            <th class="p-4">Currency</th>
+                            <th class="p-4 text-right">Limit</th>
+                            <th class="p-4 text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="budget-table-body" class="divide-y"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- EXPENSE SECTION -->
+        <section id="sec-expense" class="hidden space-y-6">
+            <div class="flex justify-between items-center">
+                <h2 class="text-2xl font-bold">Expense Logs</h2>
+                <button onclick="openModal('modal-expense')" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition font-medium text-sm">
+                    <i class="fas fa-receipt mr-2"></i>Input Pengeluaran
+                </button>
+            </div>
+            <div class="bg-white rounded-xl card-shadow border border-gray-100 overflow-hidden">
+                <table class="w-full text-left">
+                    <thead class="bg-gray-50 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                        <tr>
+                            <th class="p-4">Date</th>
+                            <th class="p-4">Category</th>
+                            <th class="p-4">Note</th>
+                            <th class="p-4 text-right">Amount</th>
+                            <th class="p-4 text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expense-table-body" class="divide-y text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODALS -->
+    <div id="modal-income" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h3 class="text-lg font-bold text-gray-900">Add Income Source</h3>
+                <button onclick="closeModal('modal-income')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="handleSaveIncome(event)" class="p-6 space-y-4">
+                <input type="hidden" id="inc-id">
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Source Name</label>
+                    <input type="text" id="inc-name" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" placeholder="e.g. Monthly Salary" required>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Currency</label>
+                        <select id="inc-currency" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none">
+                            <option value="USD">USD ($)</option>
+                            <option value="IDR">IDR (Rp)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Amount</label>
+                        <input type="number" step="0.01" id="inc-amount" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" required>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition">Save Data</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-budget" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h3 class="text-lg font-bold text-gray-900">Define Budget Limit</h3>
+                <button onclick="closeModal('modal-budget')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="handleSaveBudget(event)" class="p-6 space-y-4">
+                <input type="hidden" id="bud-id">
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Category Name</label>
+                    <input type="text" id="bud-name" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" placeholder="e.g. Living Cost" required>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Currency</label>
+                        <select id="bud-currency" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none">
+                            <option value="USD">USD ($)</option>
+                            <option value="IDR">IDR (Rp)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Limit</label>
+                        <input type="number" step="0.01" id="bud-amount" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" required>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition">Set Budget</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-expense" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[100] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h3 class="text-lg font-bold text-gray-900">Record Expense</h3>
+                <button onclick="closeModal('modal-expense')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <form onsubmit="handleSaveExpense(event)" class="p-6 space-y-4">
+                <input type="hidden" id="exp-id">
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Date</label>
+                    <input type="date" id="exp-date" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Target Category</label>
+                    <select id="exp-category" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" required></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Amount</label>
+                    <input type="number" step="0.01" id="exp-amount" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Note</label>
+                    <input type="text" id="exp-note" class="w-full border border-gray-200 p-2.5 rounded-xl outline-none" placeholder="e.g. Supermarket">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition">Add Transaction</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'monetrindo-v1';
+
+        window.appData = {
+            incomes: [],
+            budgets: [],
+            expenses: [],
+            currencyRates: { USD_TO_IDR: 16000 }
+        };
+        window.currentUser = null;
+        let charts = { incomeBudget: null, budgetPie: null, budgetExpense: null };
+        let dataUnsubscribe = null;
+
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Auth fail:", err);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            window.currentUser = user;
+            if (user) {
+                document.getElementById('app-loader').classList.add('hidden');
+                setupDataListener(user.uid);
+            }
+        });
+
+        const setupDataListener = (uid) => {
+            if (dataUnsubscribe) dataUnsubscribe();
+            const dataRef = doc(db, 'artifacts', appId, 'users', uid, 'settings', 'main');
+            
+            dataUnsubscribe = onSnapshot(dataRef, (snap) => {
+                if (snap.exists()) {
+                    window.appData = { ...window.appData, ...snap.data() };
+                    document.getElementById('sync-indicator').classList.replace('hidden', 'flex');
+                } else {
+                    saveToCloud();
+                }
+                renderAll();
+            }, (err) => console.error("Data error:", err));
+        };
+
+        window.saveToCloud = async () => {
+            if (!window.currentUser) return;
+            try {
+                const dataRef = doc(db, 'artifacts', appId, 'users', window.currentUser.uid, 'settings', 'main');
+                await setDoc(dataRef, {
+                    incomes: window.appData.incomes,
+                    budgets: window.appData.budgets,
+                    expenses: window.appData.expenses,
+                    lastSync: Date.now()
+                });
+            } catch (err) { console.error("Cloud Error:", err); }
+        };
+
+        window.switchTab = (tab) => {
+            ['dashboard', 'income', 'budget', 'expense'].forEach(s => {
+                document.getElementById(`sec-${s}`).classList.add('hidden');
+                document.getElementById(`tab-${s}`).classList.replace('text-blue-600', 'text-gray-500');
+                document.getElementById(`tab-${s}`).classList.remove('tab-active');
+            });
+            document.getElementById(`sec-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).classList.add('tab-active');
+            document.getElementById(`tab-${tab}`).classList.replace('text-gray-500', 'text-blue-600');
+        };
+
+        const toBase = (val, curr) => curr === 'IDR' ? val / window.appData.currencyRates.USD_TO_IDR : val;
+        window.formatCurrency = (val, curr) => {
+            if (curr === 'USD' || !curr) return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val);
+        };
+
+        const initCharts = () => {
+            const common = { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { font: { family: 'Inter', size: 10 } } } } };
+            charts.incomeBudget = new Chart(document.getElementById('chart-income-budget'), {
+                type: 'bar',
+                data: { labels: ['Income', 'Budget'], datasets: [{ data: [0, 0], backgroundColor: ['#10b981', '#3b82f6'], borderRadius: 12 }] },
+                options: { ...common, plugins: { legend: { display: false } } }
+            });
+            charts.budgetPie = new Chart(document.getElementById('chart-budget-pie'), {
+                type: 'doughnut',
+                data: { labels: [], datasets: [{ data: [], backgroundColor: ['#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'], borderWidth: 0 }] },
+                options: { ...common, cutout: '70%' }
+            });
+            charts.budgetExpense = new Chart(document.getElementById('chart-budget-expense'), {
+                type: 'bar',
+                data: { labels: [], datasets: [{ label: 'Budget', data: [], backgroundColor: '#bfdbfe', borderRadius: 4 }, { label: 'Spent', data: [], backgroundColor: '#fca5a5', borderRadius: 4 }] },
+                options: common
+            });
+        };
+
+        const updateVisuals = () => {
+            const { incomes = [], budgets = [], expenses = [] } = window.appData;
+            const incB = incomes.reduce((a, c) => a + toBase(c.amount, c.currency), 0);
+            const budB = budgets.reduce((a, c) => a + toBase(c.amount, c.currency), 0);
+            
+            charts.incomeBudget.data.datasets[0].data = [incB, budB];
+            charts.incomeBudget.update();
+
+            charts.budgetPie.data.labels = budgets.map(b => b.name);
+            charts.budgetPie.data.datasets[0].data = budgets.map(b => toBase(b.amount, b.currency));
+            charts.budgetPie.update();
+
+            charts.budgetExpense.data.labels = budgets.map(b => b.name);
+            charts.budgetExpense.data.datasets[0].data = budgets.map(b => toBase(b.amount, b.currency));
+            charts.budgetExpense.data.datasets[1].data = budgets.map(b => {
+                return expenses.filter(e => e.budgetId == b.id).reduce((a, c) => a + toBase(c.amount, c.currency), 0);
+            });
+            charts.budgetExpense.update();
+        };
+
+        window.renderAll = () => {
+            const { incomes = [], budgets = [], expenses = [] } = window.appData;
+            const totalIncB = incomes.reduce((a, c) => a + toBase(c.amount, c.currency), 0);
+            const totalBudB = budgets.reduce((a, c) => a + toBase(c.amount, c.currency), 0);
+
+            document.getElementById('total-income-display').innerText = formatCurrency(totalIncB, 'USD');
+            document.getElementById('total-budget-display').innerText = formatCurrency(totalBudB, 'USD');
+
+            const health = document.getElementById('status-budget-income');
+            if (totalIncB === 0) health.innerText = "No Data";
+            else health.innerText = totalBudB <= totalIncB ? "Safe" : "Deficit";
+            health.className = `mt-1 text-2xl font-bold ${totalBudB <= totalIncB ? 'text-green-600' : 'text-red-600'}`;
+
+            document.getElementById('income-table-body').innerHTML = incomes.map(i => `
+                <tr class="hover:bg-gray-50/50">
+                    <td class="p-4 font-semibold">${i.name}</td>
+                    <td class="p-4 text-xs text-gray-400">${i.currency}</td>
+                    <td class="p-4 text-right font-bold text-green-600">${formatCurrency(i.amount, i.currency)}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="editItem('incomes', ${i.id})" class="text-blue-500 mx-2"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteItem('incomes', ${i.id})" class="text-red-300 hover:text-red-500"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('budget-table-body').innerHTML = budgets.map(b => `
+                <tr class="hover:bg-gray-50/50">
+                    <td class="p-4 font-semibold">${b.name}</td>
+                    <td class="p-4 text-xs text-gray-400">${b.currency}</td>
+                    <td class="p-4 text-right font-bold text-blue-600">${formatCurrency(b.amount, b.currency)}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="editItem('budgets', ${b.id})" class="text-blue-500 mx-2"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteItem('budgets', ${b.id})" class="text-red-300 hover:text-red-500"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('expense-table-body').innerHTML = expenses.slice().sort((a,b) => new Date(b.date) - new Date(a.date)).map(e => `
+                <tr class="hover:bg-gray-50/50">
+                    <td class="p-4 text-gray-500">${e.date}</td>
+                    <td class="p-4"><span class="bg-gray-100 px-2 py-1 rounded-md text-[10px] font-bold text-gray-600 uppercase">${e.categoryName}</span></td>
+                    <td class="p-4 text-gray-600 italic">${e.note || '-'}</td>
+                    <td class="p-4 text-right font-bold text-red-600">${formatCurrency(e.amount, e.currency)}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="editItem('expenses', ${e.id})" class="text-blue-500 mx-1"><i class="fas fa-edit"></i></button>
+                        <button onclick="deleteItem('expenses', ${e.id})" class="text-red-300 mx-1"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('health-table-body').innerHTML = budgets.map(b => {
+                const spent = expenses.filter(e => e.budgetId == b.id).reduce((a, c) => a + c.amount, 0);
+                const rem = b.amount - spent;
+                const isOver = rem < 0;
+                return `
+                    <tr>
+                        <td class="p-6 font-bold text-gray-900">${b.name}</td>
+                        <td class="p-6 text-right font-medium text-gray-400">${formatCurrency(b.amount, b.currency)}</td>
+                        <td class="p-6 text-right font-bold ${isOver ? 'text-red-600' : 'text-gray-900'}">${formatCurrency(spent, b.currency)}</td>
+                        <td class="p-6 text-right font-bold ${isOver ? 'text-red-600' : 'text-green-600'}">${formatCurrency(rem, b.currency)}</td>
+                        <td class="p-6 text-center">
+                            <span class="px-3 py-1 rounded-full text-[9px] font-black tracking-widest ${isOver ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}">
+                                ${isOver ? 'DANGER' : 'HEALTHY'}
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            updateVisuals();
+        };
+
+        window.openModal = (id, edit = null) => {
+            document.getElementById(id).classList.remove('hidden');
+            if (id === 'modal-expense') {
+                document.getElementById('exp-category').innerHTML = window.appData.budgets.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+            }
+            if (edit) {
+                if (id === 'modal-income') {
+                    document.getElementById('inc-id').value = edit.id;
+                    document.getElementById('inc-name').value = edit.name;
+                    document.getElementById('inc-currency').value = edit.currency;
+                    document.getElementById('inc-amount').value = edit.amount;
+                } else if (id === 'modal-budget') {
+                    document.getElementById('bud-id').value = edit.id;
+                    document.getElementById('bud-name').value = edit.name;
+                    document.getElementById('bud-currency').value = edit.currency;
+                    document.getElementById('bud-amount').value = edit.amount;
+                } else if (id === 'modal-expense') {
+                    document.getElementById('exp-id').value = edit.id;
+                    document.getElementById('exp-date').value = edit.date;
+                    document.getElementById('exp-category').value = edit.budgetId;
+                    document.getElementById('exp-amount').value = edit.amount;
+                    document.getElementById('exp-note').value = edit.note;
+                }
+            } else {
+                document.querySelector(`#${id} form`).reset();
+                document.querySelector(`#${id} input[type="hidden"]`).value = "";
+                if (id === 'modal-expense') document.getElementById('exp-date').valueAsDate = new Date();
+            }
+        };
+
+        window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+
+        window.handleSaveIncome = (e) => {
+            e.preventDefault();
+            const id = document.getElementById('inc-id').value;
+            const item = { id: id ? parseInt(id) : Date.now(), name: document.getElementById('inc-name').value, currency: document.getElementById('inc-currency').value, amount: parseFloat(document.getElementById('inc-amount').value) };
+            if (id) { const idx = window.appData.incomes.findIndex(i => i.id == id); window.appData.incomes[idx] = item; }
+            else window.appData.incomes.push(item);
+            saveToCloud(); closeModal('modal-income');
+        };
+
+        window.handleSaveBudget = (e) => {
+            e.preventDefault();
+            const id = document.getElementById('bud-id').value;
+            const item = { id: id ? parseInt(id) : Date.now(), name: document.getElementById('bud-name').value, currency: document.getElementById('bud-currency').value, amount: parseFloat(document.getElementById('bud-amount').value) };
+            if (id) { const idx = window.appData.budgets.findIndex(b => b.id == id); window.appData.budgets[idx] = item; }
+            else window.appData.budgets.push(item);
+            saveToCloud(); closeModal('modal-budget');
+        };
+
+        window.handleSaveExpense = (e) => {
+            e.preventDefault();
+            const id = document.getElementById('exp-id').value;
+            const bId = document.getElementById('exp-category').value;
+            const bObj = window.appData.budgets.find(b => b.id == bId);
+            if (!bObj) return;
+            const item = { id: id ? parseInt(id) : Date.now(), date: document.getElementById('exp-date').value, budgetId: bId, categoryName: bObj.name, currency: bObj.currency, amount: parseFloat(document.getElementById('exp-amount').value), note: document.getElementById('exp-note').value };
+            if (id) { const idx = window.appData.expenses.findIndex(ex => ex.id == id); window.appData.expenses[idx] = item; }
+            else window.appData.expenses.push(item);
+            saveToCloud(); closeModal('modal-expense');
+        };
+
+        window.deleteItem = (type, id) => { window.appData[type] = window.appData[type].filter(i => i.id != id); saveToCloud(); };
+        window.editItem = (type, id) => { const item = window.appData[type].find(i => i.id == id); openModal(`modal-${type.slice(0, -1)}`, item); };
+
+        window.exportToExcel = () => {
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.appData.incomes), "Income");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.appData.budgets), "Budget");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(window.appData.expenses), "Expenses");
+            XLSX.writeFile(wb, `Monetrindo_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+        };
+
+        initCharts();
+        initAuth();
+    </script>
+</body>
+</html>
